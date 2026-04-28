@@ -1,0 +1,54 @@
+Architecture Notes
+
+1. Authentication & RBAC Flow
+- JSON Web Tokens (JWT) are used for stateless authentication.
+- Upon login, an access token is generated containing the user's ID and role (principal/teacher).
+- `authMiddleware` validates the JWT token on protected routes.
+- `roleMiddleware` ensures strict Role-Based Access Control (RBAC). A teacher can upload content and view their own status, whereas a principal has the authority to view all and review (approve/reject) content.
+
+2. Subject-Based System Design
+- Content is grouped by `subject`.
+- Each subject acts as a "Slot".
+- The Public Broadcasting API can filter content based on the subject via query parameters. Rotation and scheduling happen independently within each subject.
+
+3. Upload Handling Approach
+- Uploads are handled locally using `multer`.
+- File validation (formats: JPG, PNG, GIF) and size limiting (max 10MB) are enforced at the middleware level before reaching the controller.
+- Security: Upload directory is created automatically if missing.
+
+4. Approval Workflow Design
+- Content enters the system as `pending`.
+- A principal fetches pending contents and updates their status to `approved` or `rejected`.
+- If `rejected`, a `rejection_reason` is stored. Only `approved` content makes it to the public broadcasting phase.
+
+5. Scheduling/Rotation Logic (VERY IMPORTANT)
+- Stateless approach: The system dynamically calculates active content on each request.
+- The Public API (`/live/:teacherId`) queries the DB for `approved` content uploaded by the teacher where the current time falls between `start_time` and `end_time`.
+- For each subject, the system groups active contents.
+- It calculates the `totalCycleTime` for a subject group (sum of all durations).
+- Using modulo arithmetic `(Date.now() % totalCycleTime)`, it calculates the `elapsedTime` in the current rotation cycle.
+- By accumulating durations sequentially, it identifies the exact item that should be visible at that millisecond without relying on background cron jobs. This is scalable, accurate, and completely stateless.
+
+6. Database Design Decisions
+- PostgreSQL is chosen for robustness and ACID compliance.
+- `Users` table stores roles, emails, and hashed passwords.
+- `Content` table stores media metadata, approval statuses, and relationships to `Users`.
+- `Content_Schedule` table specifically manages the rotation order and time window logic separate from core metadata, enabling flexible scheduling (e.g., adding multiple slots later).
+
+7. Folder Structure
+- Modularity follows an MVC-like service pattern.
+  - `controllers/`: Handles incoming HTTP requests and business logic.
+  - `routes/`: Defines API endpoints and applies middleware.
+  - `middlewares/`: Extracts cross-cutting concerns (auth, upload).
+  - `models/`: Contains the database schema (`init.sql`).
+  - `config/`: Setup configurations like database pools.
+
+8. Middleware Usage
+- `authMiddleware.js`: Token validation.
+- `uploadMiddleware.js`: `multer` parsing, file type/size validation.
+- Standard Express middlewares like `cors()` and `express.json()`.
+
+9. Scalability Approach
+- The rotation engine is entirely stateless, allowing horizontal scaling across any number of NodeJS instances.
+- Future addition of Redis caching is easily applicable for the public API by hashing `teacherId` and `Date.now()` (rounded to current duration slot) as cache keys.
+- Media serving is currently local but can quickly be swapped to S3 since `file_url` is abstracted.

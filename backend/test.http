@@ -1,0 +1,109 @@
+### Backend API Testing
+# Note: You can install the "REST Client" extension in VS Code to run these requests directly from here, 
+# or you can import this logic into Postman.
+
+@baseUrl = http://localhost:5000/api
+
+### 1. Register a Principal
+# @name registerPrincipal
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Principal Skinner",
+  "email": "principal@school.com",
+  "password": "password123",
+  "role": "principal"
+}
+
+###
+
+### 2. Login as Principal
+# @name loginPrincipal
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "principal@school.com",
+  "password": "password123"
+}
+
+### -> Extract Principal Token from above response for Principal routes
+@principalToken = {{loginPrincipal.response.body.token}}
+
+###
+
+### 3. Register a Teacher
+# @name registerTeacher
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "name": "Mr. White (Science)",
+  "email": "teacher1@school.com",
+  "password": "password123",
+  "role": "teacher"
+}
+
+###
+
+### 4. Login as Teacher
+# @name loginTeacher
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "teacher1@school.com",
+  "password": "password123"
+}
+
+### -> Extract Teacher Token from above response for Teacher routes
+@teacherToken = {{loginTeacher.response.body.token}}
+@teacherId = {{loginTeacher.response.body.user.id}}
+
+###
+
+### 5. Teacher: Upload Content (Needs a physical file, so this is best tested in Postman)
+# Use POSTMAN for this request: 
+# POST http://localhost:5000/api/content/upload
+# Headers: Authorization: Bearer <teacherToken>
+# Body: form-data
+#  - file: [select a jpg/png]
+#  - title: "Math Lesson 1"
+#  - subject: "Maths"
+#  - start_time: "2026-04-28 00:00:00"
+#  - end_time: "2026-04-30 00:00:00"
+#  - duration: 5
+
+### 6. Teacher: Get My Content
+GET {{baseUrl}}/content/my-content
+Authorization: Bearer {{teacherToken}}
+
+###
+
+### 7. Principal: Get Pending Content
+GET {{baseUrl}}/content/pending
+Authorization: Bearer {{principalToken}}
+
+###
+
+### 8. Principal: Approve Content (Replace :id with actual content ID)
+PUT {{baseUrl}}/content/review/1
+Authorization: Bearer {{principalToken}}
+Content-Type: application/json
+
+{
+  "status": "approved"
+}
+
+###
+
+### 9. Public API: Get Live Content
+# This is what the students would hit to see the live broadcasting content
+# Replace {{teacherId}} with the actual ID returned from teacher login
+GET {{baseUrl}}/content/live/{{teacherId}}
+
+###
+
+### 10. Public API: Get Live Content Filtered by Subject
+GET {{baseUrl}}/content/live/{{teacherId}}?subject=Maths
